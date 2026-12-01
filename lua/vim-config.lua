@@ -112,24 +112,26 @@ vim.api.nvim_create_autocmd("FileType", {
 -- Stop LSP/file watchers from spamming on dist/
 vim.opt.wildignore:append { "*/dist/*", "*/viridem/app/data/*", "*/viridem/.git/*" }
 
--- If using nvim-lspconfig (inotify watchers):
-vim.lsp.handlers["workspace/didChangeWatchedFiles"] = function(...) end
+-- Disable LSP dynamic file watching for every server. On Windows, vim/_watch.lua
+-- throws EPERM on files locked during builds (dist/*.wasm, vendor/...).
+-- Servers fall back to their own watching / didChange notifications.
+local make_client_capabilities = vim.lsp.protocol.make_client_capabilities
+vim.lsp.protocol.make_client_capabilities = function()
+  local caps = make_client_capabilities()
+  caps.workspace.didChangeWatchedFiles.dynamicRegistration = false
+  return caps
+end
 
+-- For servers that opt back in (intelephense), never watch build/dependency
+-- folders: files there get locked during npm/composer runs and trigger EPERM.
+local glob = require("vim.glob")
+local watchfiles = require("vim.lsp._watchfiles")
+watchfiles._poll_exclude_pattern = watchfiles._poll_exclude_pattern
+  + glob.to_lpeg("**/dist/**")
+  + glob.to_lpeg("**/node_modules/**")
+  + glob.to_lpeg("**/vendor/**")
 
 vim.opt.wildignore:append(".git/*")
-
--- Disable file watching for .git to avoid EPERM
-vim.api.nvim_create_autocmd("BufRead", {
-  callback = function()
-    if vim.fn.expand("%:p"):find("dist") then
-      vim.loop.fs_event_stop()
-    end
-    if vim.fn.expand("%:p"):find("vendor") then
-      vim.loop.fs_event_stop()
-    end
-  end,
-
-})
 
 -- Error executing luv callback:
 -- ...ogram Files/Neovim/share/nvim/runtime/lua/vim/_watch.lua:90: EPERM: operation not permitted: C:/viridem_v2/viridem/resources/lib/vendor/box/spout/src/Spout/Writer/Exception/WriterException.php

@@ -24,6 +24,9 @@ vim.keymap.set({'n', 'v'}, '<leader>tt', ':tab split<CR>', {}) -- will open new 
 -- vim.keymap.set({'n', 'v'}, '<leader>tn', ':tabn<CR>', {}) -- use gt
 -- vim.keymap.set({'n', 'v'}, '<leader>tp', ':tabp<CR>', {}) -- use GT
 
+-- Viridem worktrees : quick jump (picker over C:/viridem-worktrees)
+vim.keymap.set('n', '<leader>vw', function() require('viridem-worktree').pick() end, { desc = 'Viridem worktrees' })
+
 -- Quick fix
 vim.keymap.set('n', '<leader>q', ':copen<CR>', {})
 vim.keymap.set('n', '<leader>Q', ':cclose<CR>', {})

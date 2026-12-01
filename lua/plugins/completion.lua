@@ -181,6 +181,12 @@ return {
       local capabilities = require('cmp_nvim_lsp').default_capabilities()
       local lspconfig = require("lspconfig")
 
+      -- Project root = current dir. Sanitized (forward slashes) so lspconfig can match
+      -- it against buffer paths on Windows.
+      local cwd_root = function()
+        return util.path.sanitize(vim.loop.cwd())
+      end
+
       -- lspconfig.tsserver.setup({
       --   capabilities = capabilities,
       --   root_dir = function(fname)
@@ -191,61 +197,56 @@ return {
 
       lspconfig.vtsls.setup({
         capabilities = capabilities,
-        root_dir = function(fname)
-          local cwd = vim.loop.cwd()
-          return cwd
-        end,
+        root_dir = cwd_root,
       })
 
-      -- Try to delay so current dir is completly loaded
-      vim.api.nvim_create_autocmd("VimEnter", {
-        callback = function()
-          -- https://github.com/neovim/nvim-lspconfig/blob/master/doc/configs.md#intelephense
-          -- https://github.com/neovim/nvim-lspconfig/blob/master/lua/lspconfig/configs/intelephense.lua#L4
-          require('lspconfig').intelephense.setup({
-            capabilities = capabilities,
-            cmd = { 'intelephense', '--stdio' },
-            filetypes = { 'php' },
-            root_dir = function(fname)
-              local cwd = vim.loop.cwd()
-              return cwd
-            end,
-            settings = {
-              intelephense = {
-                files = {
-                  maxSize = 5000000, -- 5MB max size
-                  exclude = {
-                    "**/vendor/composer/autoload_classmap.php",
-                    "**/vendor/composer/autoload_static.php",
-                    "**/vendor/fakerphp/**"
-                  }
-                },
-                --stubs = {
-                  --"imagick",
-                  --"FFI",
-                --}
+      -- Set up directly, not in VimEnter: setup() only registers a FileType autocmd,
+      -- so buffers opened before VimEnter (nvim file.php, sessions) were never attached.
+      -- The root is read from cwd when each buffer attaches, so no delay is needed.
+      -- https://github.com/neovim/nvim-lspconfig/blob/master/doc/configs.md#intelephense
+      -- https://github.com/neovim/nvim-lspconfig/blob/master/lua/lspconfig/configs/intelephense.lua#L4
+      lspconfig.intelephense.setup({
+        -- Re-enable file watching (disabled globally in vim-config.lua) so branch
+        -- switches are picked up. Intelephense only registers watchers for
+        -- files.associations (php), so locked js/wasm build files are skipped.
+        capabilities = vim.tbl_deep_extend('force', capabilities, {
+          workspace = { didChangeWatchedFiles = { dynamicRegistration = true } },
+        }),
+        cmd = { 'intelephense', '--stdio' },
+        -- Node's default heap (~4GB) ran out on long sessions ("JavaScript heap out of memory")
+        cmd_env = { NODE_OPTIONS = '--max-old-space-size=8192' },
+        filetypes = { 'php' },
+        root_dir = cwd_root,
+        settings = {
+          intelephense = {
+            files = {
+              maxSize = 5000000, -- 5MB max size
+              associations = { "*.php", "*.phtml" },
+              exclude = {
+                "**/.git/**",
+                "**/node_modules/**",
+                "**/dist/**",
+                "**/vendor/composer/autoload_classmap.php",
+                "**/vendor/composer/autoload_static.php",
+                "**/vendor/fakerphp/**",
+                "**/.history/**", -- VSCode local history: duplicates every symbol
+                -- google/apiclient-services ships every Google API (~36k files, most of the
+                -- index); Viridem only uses Gmail
+                "**/google/apiclient-services/src/!(Gmail)/**",
+                "**/google/apiclient-services/src/!(Gmail.php)",
               }
-            }
-          })
-        end
-      })
-
-      lspconfig.psalm.setup({
-        capabilities = capabilities,
-        root_dir = function(pattern)
-          -- Seem to not work always if i don't do this. I always open my projects into cd into it and after open nvim .
-          local cwd = vim.loop.cwd() -- current root dir
-          return cwd
-        end,
+            },
+            --stubs = {
+              --"imagick",
+              --"FFI",
+            --}
+          }
+        }
       })
 
       lspconfig.lua_ls.setup({
         capabilities = capabilities,
-        root_dir = function(pattern)
-          -- Seem to not work always if i don't do this. I always open my projects into cd into it and after open nvim .
-          local cwd = vim.loop.cwd() -- current root dir
-          return cwd
-        end,
+        root_dir = cwd_root,
       })
 
       lspconfig.cssls.setup({
@@ -268,10 +269,7 @@ return {
       -- DOC : https://github.com/neovim/nvim-lspconfig/blob/master/doc/configs.md#omnisharp
       lspconfig.omnisharp.setup({
         capabilities = capabilities,
-        root_dir = function(fname)
-          local cwd = vim.loop.cwd()
-          return cwd
-        end,
+        root_dir = cwd_root,
         cmd = { "dotnet", vim.fn.expand("~/AppData/Local/nvim-data/mason/packages/omnisharp/libexec/OmniSharp.dll") },
 
         settings = {
